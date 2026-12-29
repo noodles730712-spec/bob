@@ -55,7 +55,8 @@
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--line); border-radius: 13px; padding: 4px; }
   .seg button { background: none; color: var(--muted); min-height: 2.5rem; border-radius: 10px; }
   .seg button.sel { background: var(--card); color: var(--text); box-shadow: 0 1px 3px #0003; }
-  #msg { font-size: .85rem; color: var(--danger); min-height: 1.3em; text-align: center; }
+  #msg { font-size: .95rem; color: var(--danger); text-align: center; }
+  #msg:not(:empty) { padding: .6rem; }
   summary { font-size: .95rem; font-weight: 600; padding: .2rem 0; }
   label { display: block; margin-top: .8rem; font-size: .85rem; color: var(--muted); }
   input[type=text], input[type=password] { width: 100%; margin-top: .25rem; padding: .7rem; font: inherit;
@@ -70,6 +71,8 @@
     <h1>遠端控制<small id="id"></small></h1>
     <div class="pills"><span class="pill off" id="p-cloud">雲端</span><span class="pill" id="p-dev">裝置</span></div>
   </header>
+
+  <div id="msg"></div>
 
   <section>
     <div class="gauge">
@@ -128,9 +131,7 @@
     </div>
   </section>
 
-  <div id="msg"></div>
-
-  <section>
+  <section id="sec-settings">
     <details id="settings">
       <summary>連線設定</summary>
       <form id="form">
@@ -163,6 +164,12 @@ function drawGauge(angle) {
 
 function pill(el, on) { el.className = 'pill ' + (on ? 'on' : 'off'); }
 function setEnabled(on) { controls.forEach(c => c.disabled = !on); }
+// The settings form sits at the top until the connection works, so nobody faces a page of dead buttons.
+function showSettings(top) {
+  const sec = $('sec-settings');
+  if (top) $('msg').after(sec); else sec.parentNode.append(sec);
+  $('settings').open = top;
+}
 
 function connect(cfg) {
   if (client) client.end(true);
@@ -180,6 +187,7 @@ function connect(cfg) {
   });
   client.on('connect', () => {
     pill($('p-cloud'), true);
+    showSettings(false);
     $('msg').textContent = '已連上雲端，等待裝置回報…';
     client.subscribe([topic + '/state', topic + '/status'], { qos: 1 });
   });
@@ -187,8 +195,8 @@ function connect(cfg) {
   $('msg').textContent = '連線中…';
   client.on('error', err => {
     const auth = err.code === 4 || err.code === 5 || /authori|password/i.test(err.message);
-    $('msg').textContent = auth ? 'MQTT 帳號或密碼錯誤，請在下方「連線設定」重新輸入' : '連線失敗：' + err.message;
-    if (auth) { client.end(true); $('settings').open = true; }
+    $('msg').textContent = auth ? 'MQTT 帳號或密碼錯誤，請重新輸入後按「儲存並連線」' : '連線失敗：' + err.message;
+    if (auth) { client.end(true); showSettings(true); }
   });
   client.on('offline', () => { if ($('msg').textContent === '連線中…') $('msg').textContent = '連不上雲端伺服器，請檢查位址與網路'; });
   client.on('message', (t, payload) => {
@@ -236,7 +244,6 @@ $('form').onsubmit = e => {
   e.preventDefault();
   const cfg = Object.fromEntries(new FormData($('form')));
   localStorage.setItem('servo_remote', JSON.stringify(cfg));
-  $('settings').open = false;
   connect(cfg);
 };
 
@@ -251,7 +258,8 @@ if (saved) {
   new URLSearchParams(location.hash.slice(1)).forEach((v, k) => {
     if (k !== 'pass' && $('form').elements[k]) $('form').elements[k].value = v;
   });
-  $('settings').open = true;
+  showSettings(true);
+  $('msg').textContent = '第一次使用：請輸入 MQTT 密碼，按「儲存並連線」';
 }
 </script>
 </body>
