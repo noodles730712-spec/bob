@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>馬達遠端控制</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f1f5f9; --card: #fff; --text: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --accent: #2563eb; --accent-soft: #dbeafe; --danger: #dc2626; --ok: #16a34a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b1220; --card: #162033; --text: #e2e8f0; --muted: #94a3b8; --line: #263349;
+            --accent: #3b82f6; --accent-soft: #1e3a5f; --danger: #ef4444; --ok: #22c55e; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+         padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 1rem); }
+  main { max-width: 30rem; margin: 0 auto; padding: 0 .9rem; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 1rem .2rem .4rem; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  h1 small { font-size: .75rem; font-weight: 400; color: var(--muted); margin-left: .4rem; }
+  .pills { display: flex; gap: .35rem; }
+  .pill { font-size: .72rem; padding: .2rem .55rem; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .pill.on { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .pill.off { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+  section { background: var(--card); border-radius: 18px; padding: 1rem; margin: .8rem 0;
+            box-shadow: 0 1px 2px #0001; }
+  h2 { font-size: .8rem; font-weight: 600; color: var(--muted); margin: 0 0 .6rem; letter-spacing: .05em; }
+  .gauge { position: relative; }
+  .gauge svg { display: block; width: 100%; height: auto; }
+  .gauge .track { stroke: var(--line); }
+  .gauge .fill { stroke: var(--accent); transition: stroke-dashoffset .25s linear; }
+  .gauge .mark { fill: var(--card); stroke: var(--accent); stroke-width: 3; transition: cx .25s linear, cy .25s linear; }
+  .gauge .tick { fill: var(--muted); font-size: 9px; }
+  .readout { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; }
+  .readout b { font-size: 3.2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .readout div { font-size: .8rem; color: var(--muted); min-height: 1.2em; }
+  input[type=range] { width: 100%; height: 2.4rem; margin: .4rem 0 0; accent-color: var(--accent); }
+  .grid { display: grid; gap: .5rem; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .g5 { grid-template-columns: repeat(5, 1fr); }
+  button { font: inherit; font-weight: 600; min-height: 3.1rem; border: 0; border-radius: 13px;
+           background: var(--accent-soft); color: var(--accent); touch-action: manipulation;
+           transition: transform .08s, opacity .15s; }
+  button:active { transform: scale(.95); }
+  button:disabled { opacity: .35; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.stop { background: var(--danger); color: #fff; margin-top: .5rem; width: 100%; min-height: 3.4rem; font-size: 1.05rem; }
+  button small { display: block; font-size: .7rem; font-weight: 400; opacity: .8; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--line); border-radius: 13px; padding: 4px; }
+  .seg button { background: none; color: var(--muted); min-height: 2.5rem; border-radius: 10px; }
+  .seg button.sel { background: var(--card); color: var(--text); box-shadow: 0 1px 3px #0003; }
+  #msg { font-size: .85rem; color: var(--danger); min-height: 1.3em; text-align: center; }
+  summary { font-size: .95rem; font-weight: 600; padding: .2rem 0; }
+  label { display: block; margin-top: .8rem; font-size: .85rem; color: var(--muted); }
+  input[type=text], input[type=password] { width: 100%; margin-top: .25rem; padding: .7rem; font: inherit;
+           color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .hint { font-size: .8rem; color: var(--muted); }
+  form button { width: 100%; margin-top: .6rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>遠端控制<small id="id"></small></h1>
+    <div class="pills"><span class="pill off" id="p-cloud">雲端</span><span class="pill" id="p-dev">裝置</span></div>
+  </header>
+
+  <section>
+    <div class="gauge">
+      <svg viewBox="0 0 200 116">
+        <path class="track" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="14" stroke-linecap="round"/>
+        <path class="fill" id="arc" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="14" stroke-linecap="round"/>
+        <circle class="mark" id="mark" r="6" cx="20" cy="100"/>
+        <text class="tick" x="20" y="114" text-anchor="middle">0°</text>
+        <text class="tick" x="180" y="114" text-anchor="middle">180°</text>
+      </svg>
+      <div class="readout"><b><span id="angle">--</span>°</b><div id="sub"></div></div>
+    </div>
+    <input type="range" id="slider" min="0" max="180" step="1" aria-label="角度">
+  </section>
+
+  <section>
+    <h2>位置</h2>
+    <div class="grid g5">
+      <button data-cmd='{"angle":0}'>0°</button>
+      <button data-cmd='{"angle":45}'>45°</button>
+      <button data-cmd='{"angle":90}'>90°</button>
+      <button data-cmd='{"angle":135}'>135°</button>
+      <button data-cmd='{"angle":180}'>180°</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>微調</h2>
+    <div class="grid g4">
+      <button data-cmd='{"step":-10}'>−10°</button>
+      <button data-cmd='{"step":-1}'>−1°</button>
+      <button data-cmd='{"step":1}'>+1°</button>
+      <button data-cmd='{"step":10}'>+10°</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>動作</h2>
+    <div class="grid g2">
+      <button class="primary" data-cmd='{"angle":0}'>◀ 反轉到底<small>轉到 0°</small></button>
+      <button class="primary" data-cmd='{"angle":180}'>正轉到底 ▶<small>轉到 180°</small></button>
+      <button data-cmd='{"sweep":1}'>來回 1 次</button>
+      <button data-cmd='{"sweep":2}'>來回 2 次</button>
+      <button data-cmd='{"sweep":5}'>來回 5 次</button>
+      <button data-cmd='{"angle":90}'>回中間<small>90°</small></button>
+    </div>
+    <button class="stop" data-cmd='{"stop":true}'>■ 停止</button>
+  </section>
+
+  <section>
+    <h2>速度</h2>
+    <div class="seg" id="speed">
+      <button data-speed="30">慢</button>
+      <button data-speed="90">中</button>
+      <button data-speed="240">快</button>
+    </div>
+  </section>
+
+  <div id="msg"></div>
+
+  <section>
+    <details id="settings">
+      <summary>連線設定</summary>
+      <form id="form">
+        <label>MQTT WebSocket 位址<input type="text" name="url" placeholder="wss://主機:8084/mqtt" required autocapitalize="off" autocorrect="off"></label>
+        <label>MQTT 帳號<input type="text" name="user" autocapitalize="off" autocorrect="off"></label>
+        <label>MQTT 密碼<input type="password" name="pass"></label>
+        <label>裝置 ID（6 碼）<input type="text" name="id" pattern="[0-9a-f]{6}" required autocapitalize="off" autocorrect="off"></label>
+        <p class="hint">設定會存在這支手機的瀏覽器裡。手機請設螢幕鎖。</p>
+        <button type="submit" class="primary">儲存並連線</button>
+      </form>
+    </details>
+  </section>
+</main>
+
+<script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const ARC = Math.PI * 80;
+const controls = document.querySelectorAll('button[data-cmd], #slider');
+let client = null, topic = '', dragging = false;
+let speed = Number(localStorage.getItem('speed')) || 240;
+
+function drawGauge(angle) {
+  const a = angle * Math.PI / 180;
+  $('arc').style.strokeDasharray = ARC;
+  $('arc').style.strokeDashoffset = ARC * (1 - angle / 180);
+  $('mark').setAttribute('cx', 100 - 80 * Math.cos(a));
+  $('mark').setAttribute('cy', 100 - 80 * Math.sin(a));
+}
+
+function pill(el, on) { el.className = 'pill ' + (on ? 'on' : 'off'); }
+function setEnabled(on) { controls.forEach(c => c.disabled = !on); }
+
+function connect(cfg) {
+  if (client) client.end(true);
+  setEnabled(false);
+  topic = 'servo/' + cfg.id;
+  $('id').textContent = cfg.id;
+  if (!cfg.url.startsWith('wss://')) { $('msg').textContent = '位址必須以 wss:// 開頭'; return; }
+  if (typeof mqtt === 'undefined') { $('msg').textContent = '無法載入 MQTT 元件，請檢查網路'; return; }
+
+  client = mqtt.connect(cfg.url, {
+    username: cfg.user || undefined,
+    password: cfg.pass || undefined,
+    reconnectPeriod: 3000,
+    queueQoSZero: false,
+  });
+  client.on('connect', () => {
+    pill($('p-cloud'), true);
+    $('msg').textContent = '';
+    client.subscribe([topic + '/state', topic + '/status'], { qos: 1 });
+  });
+  client.on('close', () => { pill($('p-cloud'), false); pill($('p-dev'), false); setEnabled(false); });
+  client.on('error', err => { $('msg').textContent = err.message; });
+  client.on('message', (t, payload) => {
+    const text = payload.toString();
+    if (t === topic + '/status') {
+      const online = text === 'online';
+      pill($('p-dev'), online);
+      $('p-dev').textContent = online ? '裝置在線' : '裝置離線';
+      setEnabled(online);
+    } else if (t === topic + '/state') {
+      try {
+        const s = JSON.parse(text);
+        if (!dragging) {
+          $('angle').textContent = s.angle;
+          $('slider').value = s.moving ? s.target : s.angle;
+          drawGauge(s.angle);
+        }
+        $('sub').textContent = s.moving ? '移動中 → ' + s.target + '°' : '';
+      } catch (e) { /* not ours */ }
+    }
+  });
+}
+
+// Never queue a command while offline: it would fire later, when nobody expects it.
+function send(cmd) {
+  if (client && client.connected) {
+    client.publish(topic + '/cmd', JSON.stringify(cmd.stop ? cmd : { ...cmd, speed }), { qos: 1 });
+  }
+}
+
+document.querySelectorAll('button[data-cmd]').forEach(b => b.onclick = () => send(JSON.parse(b.dataset.cmd)));
+$('slider').oninput = e => { dragging = true; $('angle').textContent = e.target.value; drawGauge(e.target.value); };
+$('slider').onchange = e => { dragging = false; send({ angle: Number(e.target.value) }); };
+
+function pickSpeed(v) {
+  speed = v;
+  localStorage.setItem('speed', v);
+  document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('sel', Number(b.dataset.speed) === v));
+}
+document.querySelectorAll('#speed button').forEach(b => b.onclick = () => pickSpeed(Number(b.dataset.speed)));
+pickSpeed(speed);
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const cfg = Object.fromEntries(new FormData($('form')));
+  localStorage.setItem('servo_remote', JSON.stringify(cfg));
+  $('settings').open = false;
+  connect(cfg);
+};
+
+drawGauge(0);
+setEnabled(false);
+const saved = JSON.parse(localStorage.getItem('servo_remote') || 'null');
+if (saved) {
+  for (const k in saved) if ($('form').elements[k]) $('form').elements[k].value = saved[k];
+  connect(saved);
+} else {
+  // First visit: a setup link may prefill everything but the password, e.g. #url=wss://host:8084/mqtt&user=x&id=189f64
+  new URLSearchParams(location.hash.slice(1)).forEach((v, k) => {
+    if (k !== 'pass' && $('form').elements[k]) $('form').elements[k].value = v;
+  });
+  $('settings').open = true;
+}
+</script>
+</body>
+</html>
