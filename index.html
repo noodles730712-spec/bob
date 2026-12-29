@@ -180,11 +180,17 @@ function connect(cfg) {
   });
   client.on('connect', () => {
     pill($('p-cloud'), true);
-    $('msg').textContent = '';
+    $('msg').textContent = '已連上雲端，等待裝置回報…';
     client.subscribe([topic + '/state', topic + '/status'], { qos: 1 });
   });
   client.on('close', () => { pill($('p-cloud'), false); pill($('p-dev'), false); setEnabled(false); });
-  client.on('error', err => { $('msg').textContent = err.message; });
+  $('msg').textContent = '連線中…';
+  client.on('error', err => {
+    const auth = err.code === 4 || err.code === 5 || /authori|password/i.test(err.message);
+    $('msg').textContent = auth ? 'MQTT 帳號或密碼錯誤，請在下方「連線設定」重新輸入' : '連線失敗：' + err.message;
+    if (auth) { client.end(true); $('settings').open = true; }
+  });
+  client.on('offline', () => { if ($('msg').textContent === '連線中…') $('msg').textContent = '連不上雲端伺服器，請檢查位址與網路'; });
   client.on('message', (t, payload) => {
     const text = payload.toString();
     if (t === topic + '/status') {
@@ -192,6 +198,7 @@ function connect(cfg) {
       pill($('p-dev'), online);
       $('p-dev').textContent = online ? '裝置在線' : '裝置離線';
       setEnabled(online);
+      $('msg').textContent = online ? '' : '裝置離線：請確認板子有電並連上 Wi-Fi';
     } else if (t === topic + '/state') {
       try {
         const s = JSON.parse(text);
